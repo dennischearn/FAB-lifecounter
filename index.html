@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FaB Life Counter</title>
+<meta name="theme-color" content="#0b0d10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FaB Life">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Fonts are bundled so the app works offline. */
+@font-face{font-family:'Big Shoulders Display';font-weight:800;font-style:normal;font-display:swap;src:url('bigshoulders-800.woff2') format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:400;font-style:normal;font-display:swap;src:url('barlow-400.woff2') format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:500;font-style:normal;font-display:swap;src:url('barlow-500.woff2') format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:600;font-style:normal;font-display:swap;src:url('barlow-600.woff2') format('woff2')}
+@font-face{font-family:'Barlow Semi Condensed';font-weight:700;font-style:normal;font-display:swap;src:url('barlow-700.woff2') format('woff2')}
+/* Layout: two player panels (top one can turn upside down for face-to-face play),
+   a control strip between them, and bottom sheets for the life log and a new game.
+   Palette: warm-neutral table, steel blue for player 1, ember orange for player 2. */
+:root {
+  --bg: #e6e9ed;
+  --panel: #f5f6f8;
+  --ink: #14171b;
+  --ink-2: #555c66;
+  --line: #cdd3da;
+  --p0: #257de0;
+  --p0-bg: #d9e7f9;
+  --p1: #f47230;
+  --p1-bg: #fddfce;
+  --display: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+  --body: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d10;
+    --panel: #161a20;
+    --ink: #eef0f3;
+    --ink-2: #98a0ab;
+    --line: #2a313a;
+    --p0: #338ced;
+    --p0-bg: #0f1d30;
+    --p1: #e76624;
+    --p1-bg: #2b170e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0d10;
+  --panel: #161a20;
+  --ink: #eef0f3;
+  --ink-2: #98a0ab;
+  --line: #2a313a;
+  --p0: #338ced;
+  --p0-bg: #0f1d30;
+  --p1: #e76624;
+  --p1-bg: #2b170e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+button { font-family: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.p0 { --p: var(--p0); --pbg: var(--p0-bg); }
+.p1 { --p: var(--p1); --pbg: var(--p1-bg); }
+
+/* ---------- Table ---------- */
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media (orientation: portrait) {
+  .app { max-width: 720px; margin: 0 auto; }
+  .flip .p0 .inner { transform: rotate(180deg); }
+}
+@media (orientation: landscape) {
+  .app { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; }
+  .panel.p0 { grid-area: 1 / 1; }
+  .panel.p1 { grid-area: 1 / 2; }
+  .strip { grid-area: 2 / 1 / 3 / 3; }
+  .chip { height: 40px; }
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  background: var(--pbg);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.panel.active { box-shadow: inset 0 0 0 3px var(--p); }
+.inner { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+.phead { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 10px 14px 0 16px; min-height: 48px; }
+.name {
+  flex: 1; min-width: 0;
+  background: transparent; color: var(--ink);
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  padding: 6px 2px;
+  font: 600 17px/1.2 var(--body);
+  letter-spacing: .08em; text-transform: uppercase;
+  user-select: text; -webkit-user-select: text;
+}
+.name:hover { border-bottom-color: var(--line); }
+.name:focus { border-bottom-color: var(--p); }
+.turnpill {
+  display: none; align-items: center; gap: 7px;
+  border: 2px solid var(--p); border-radius: 999px;
+  padding: 3px 11px 3px 9px;
+  font: 700 13px var(--body); letter-spacing: .08em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.turnpill i { width: 8px; height: 8px; border-radius: 50%; background: var(--p); }
+.active .turnpill { display: inline-flex; }
+
+.stage { position: relative; flex: 1; min-height: 0; container-type: size; }
+.zone {
+  position: absolute; top: 0; bottom: 0; width: 50%;
+  display: flex; align-items: center; padding: 0 20px;
+  background: transparent; border: 0; color: var(--ink-2);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.zone.minus { left: 0; justify-content: flex-start; }
+.zone.plus { right: 0; justify-content: flex-end; }
+.zone:active { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.zone:focus-visible { outline-offset: -4px; }
+.zone svg { width: 30px; height: 30px; stroke-width: 2.6; opacity: .85; }
+
+.life {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  pointer-events: none;
+  font-family: var(--display); font-weight: 800;
+  font-size: 22vh;
+  font-size: min(72cqh, 50cqw);
+  line-height: 1; letter-spacing: .01em; font-variant-numeric: tabular-nums;
+  padding-top: .04em;
+}
+.life.d3 { font-size: 15vh; font-size: min(60cqh, 36cqw); }
+.panel.out .life { opacity: .4; }
+.bubble {
+  position: absolute; left: 0; right: 0; top: 6px; text-align: center;
+  font: 800 30px/1 var(--display); letter-spacing: .02em;
+  pointer-events: none; opacity: 0; transition: opacity .2s;
+}
+.bubble.on { opacity: 1; }
+.status {
+  position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; pointer-events: none;
+  font: 700 13px var(--body); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-2);
+}
+
+.chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 0 12px 12px; }
+.chip {
+  height: 46px; border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 65%, transparent);
+  font: 700 19px var(--body); font-variant-numeric: tabular-nums;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.chip:active { background: var(--panel); }
+.chip.amt { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+
+/* ---------- Control strip ---------- */
+.strip { display: flex; align-items: stretch; gap: 6px; }
+.tool {
+  width: 52px; min-height: 58px; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: var(--panel); border: 0; border-radius: 16px;
+  font: 600 10.5px var(--body); letter-spacing: .02em; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation;
+}
+.tool svg { width: 22px; height: 22px; stroke-width: 2; }
+.tool:disabled { opacity: .35; cursor: default; }
+.endturn {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: var(--ink); color: var(--bg);
+  border: 0; border-radius: 16px; cursor: pointer; touch-action: manipulation;
+}
+.endturn small { font: 600 12px var(--body); letter-spacing: .1em; text-transform: uppercase; opacity: .75; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+.endturn b { font: 800 24px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; }
+
+svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Sheets ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .2s; }
+.scrim.open { opacity: 1; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto;
+  max-width: 600px; max-height: 92%;
+  display: flex; flex-direction: column;
+  background: var(--panel); border-radius: 22px 22px 0 0;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, .3);
+  transform: translateY(100%); transition: transform .22s ease;
+  user-select: text; -webkit-user-select: text;
+}
+.sheet.open { transform: none; }
+.sheet[hidden], .scrim[hidden] { display: none; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 20px; }
+.sheet-head h2 { margin: 0; font: 800 26px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.x { width: 44px; height: 44px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 12px; cursor: pointer; }
+.x svg { width: 24px; height: 24px; stroke-width: 2.2; }
+.sheet-body {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 20px;
+  padding: 6px 20px calc(22px + env(safe-area-inset-bottom));
+}
+.lbl { margin: 0 0 8px; font: 700 12px var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+.hint { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.seg { display: flex; gap: 8px; }
+.opt {
+  flex: 1; min-width: 0; height: 48px; padding: 0 8px;
+  background: transparent; border: 1.5px solid var(--line); border-radius: 12px;
+  font: 700 18px var(--body); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.opt[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.num {
+  width: 100%; height: 48px; padding: 0 12px;
+  background: var(--bg); color: var(--ink);
+  border: 1.5px solid var(--line); border-radius: 12px;
+  font: 700 20px var(--body); font-variant-numeric: tabular-nums;
+}
+.num.narrow { flex: 1.3; min-width: 0; }
+.btn-main {
+  height: 54px; background: var(--ink); color: var(--panel);
+  border: 0; border-radius: 14px; cursor: pointer;
+  font: 800 22px var(--display); letter-spacing: .1em; text-transform: uppercase;
+}
+.btn-alt {
+  height: 48px; background: transparent; color: var(--ink);
+  border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer;
+  font: 700 17px var(--body);
+}
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.switch b { display: block; font: 700 18px var(--body); }
+.switch span span { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-2); line-height: 1.35; }
+.switch input { width: 28px; height: 28px; flex: none; accent-color: var(--ink); }
+.err { margin: 8px 0 0; font-size: 14px; font-weight: 600; min-height: 1.2em; }
+
+/* History */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { border-left: 4px solid var(--p); background: var(--bg); border-radius: 4px 12px 12px 4px; padding: 10px 12px; min-width: 0; }
+.stat h3 { margin: 0 0 6px; font: 700 14px var(--body); letter-spacing: .1em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 14px; }
+.stat dt { color: var(--ink-2); }
+.stat dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; font: 600 14px var(--body); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--p); flex: none; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .turnl { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .ax { fill: var(--ink-2); font: 500 11px var(--body); font-variant-numeric: tabular-nums; }
+.chart .val { fill: var(--ink); font: 700 13px var(--body); font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.chart .mark { stroke: var(--panel); stroke-width: 2; }
+.chart .xl { stroke: var(--ink-2); stroke-width: 1; }
+.tip {
+  position: absolute; top: 6px; display: none; pointer-events: none; white-space: nowrap;
+  background: var(--ink); color: var(--panel); border-radius: 10px; padding: 8px 10px;
+  font: 600 13px/1.4 var(--body); font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+}
+.tip small { display: block; opacity: .7; font-weight: 500; }
+.tip .d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--p); }
+.note { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.turnhead { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; font: 700 13px var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.turnhead:first-child { margin-top: 0; }
+.list { list-style: none; margin: 0; padding: 0; }
+.entry { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.entry .dot { width: 12px; height: 12px; }
+.entry .who { min-width: 0; }
+.entry .who b { display: block; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry .who span, .entry .amt span { display: block; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.entry .amt { text-align: right; }
+.entry .amt b { display: block; font: 800 24px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.entry.event { grid-template-columns: 1fr; font-size: 14px; color: var(--ink-2); padding: 9px 0 0; border-bottom: 0; }
+.copybox { width: 100%; min-height: 120px; padding: 10px; background: var(--bg); color: var(--ink); border: 1.5px solid var(--line); border-radius: 12px; font: 500 13px/1.4 ui-monospace, Menlo, monospace; }
+
+/* Dice and random numbers */
+.dicebox { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.die { display: block; width: 112px; height: 112px; }
+.die rect { fill: var(--bg); stroke: var(--ink); stroke-width: 3; }
+.die circle { fill: var(--ink); stroke: none; }
+.roll-text { margin: 0; min-height: 1.4em; font: 700 18px var(--body); }
+.rolls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.rolls span { min-width: 30px; padding: 2px 8px; text-align: center; border: 1.5px solid var(--line); border-radius: 8px; font: 700 15px var(--body); font-variant-numeric: tabular-nums; }
+.rolls span:first-child { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.sec { border-top: 1.5px solid var(--line); padding-top: 20px; }
+.fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.field label { display: block; margin-bottom: 6px; font: 600 13px var(--body); color: var(--ink-2); }
+.results { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.results .hint { width: 100%; margin: 0; }
+.results span.n { min-width: 56px; padding: 6px 12px; text-align: center; background: var(--ink); color: var(--panel); border-radius: 12px; font: 800 36px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .scrim, .bubble { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="sr" id="sr" aria-live="polite"></div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-head">
+    <h2 id="sheetTitle"></h2>
+    <button type="button" class="x" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'fab-life-counter-v1';
+  var WINDOW = 1500;   // taps within this many ms merge into one log entry
+  var MAX_LIFE = 999;
+
+  var ICON = {
+    minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+    list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
+    dice: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.6"/></svg>'
+  };
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var esc = function (s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var fmt = function (n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n); };
+  var timeStr = function (t) {
+    try { return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  };
+
+  var S = null;            // game state
+  var sheetKind = null;
+  var logFilter = -1;      // -1 all, 0 or 1 one player
+  var ng = { start: 40, first: 'random' };
+  var amtPlayer = 0;
+  var bubbleTimer = null, srTimer = null, lastFocus = null, wake = null;
+
+  /* ---------- State ---------- */
+  function fresh(start, first, rnd, names, flip) {
+    return {
+      v: 1,
+      start: start,
+      names: names || ['Player 1', 'Player 2'],
+      life: [start, start],
+      turn: 1,
+      active: first,
+      flip: !!flip,
+      log: [{ type: 'start', start: start, first: first, rnd: !!rnd, t: Date.now() }]
+    };
+  }
+  function valid(s) {
+    return s && Array.isArray(s.life) && s.life.length === 2 && Array.isArray(s.log) && s.log.length >= 1 &&
+      Array.isArray(s.names) && typeof s.turn === 'number' && (s.active === 0 || s.active === 1);
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+  function pname(p) { return (S.names[p] || '').trim() || ('Player ' + (p + 1)); }
+
+  function change(p, delta, opts) {
+    opts = opts || {};
+    var merge = opts.merge !== false, isSet = !!opts.set;
+    var cur = S.life[p];
+    var next = Math.max(0, Math.min(MAX_LIFE, cur + delta));
+    var eff = next - cur;
+    if (eff === 0) return;
+    var now = Date.now();
+    var last = S.log[S.log.length - 1];
+    if (merge && last && last.type === 'life' && last.m && last.p === p && now - last.u < WINDOW) {
+      last.delta += eff; last.to = next; last.u = now;
+      if (last.delta === 0) S.log.pop();
+    } else {
+      S.log.push({ type: 'life', p: p, delta: eff, from: cur, to: next, turn: S.turn, t: now, u: now, m: merge && !isSet, set: isSet });
+    }
+    S.life[p] = next;
+    save();
+    renderAll();
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(renderBubbles, WINDOW + 30);
+    clearTimeout(srTimer);
+    srTimer = setTimeout(function () { $('#sr').textContent = pname(p) + ' life ' + S.life[p]; }, 600);
+  }
+  function endTurn() {
+    S.turn += 1;
+    S.active = 1 - S.active;
+    S.log.push({ type: 'turn', turn: S.turn, active: S.active, t: Date.now() });
+    save(); renderAll();
+  }
+  function undo() {
+    if (S.log.length <= 1) return;
+    var e = S.log.pop();
+    if (e.type === 'life') S.life[e.p] = e.from;
+    else if (e.type === 'turn') { S.turn = e.turn - 1; S.active = 1 - e.active; }
+    save(); renderAll();
+  }
+
+  /* ---------- Shell ---------- */
+  function panelHTML(p) {
+    return '' +
+      '<section class="panel p' + p + '" data-p="' + p + '" aria-label="Player ' + (p + 1) + '">' +
+        '<div class="inner">' +
+          '<div class="phead">' +
+            '<input class="name" id="name' + p + '" type="text" maxlength="20" autocomplete="off" spellcheck="false" aria-label="Player ' + (p + 1) + ' name">' +
+            '<span class="turnpill"><i></i><span class="tn"></span></span>' +
+          '</div>' +
+          '<div class="stage">' +
+            '<button type="button" class="zone minus" data-step="-1" aria-label="Lose 1 life">' + ICON.minus + '</button>' +
+            '<button type="button" class="zone plus" data-step="1" aria-label="Gain 1 life">' + ICON.plus + '</button>' +
+            '<div class="life" id="life' + p + '"></div>' +
+            '<div class="bubble" id="bub' + p + '" aria-hidden="true"></div>' +
+            '<div class="status" id="stat' + p + '"></div>' +
+          '</div>' +
+          '<div class="chips">' +
+            '<button type="button" class="chip" data-d="-5" aria-label="Lose 5 life">−5</button>' +
+            '<button type="button" class="chip" data-d="-3" aria-label="Lose 3 life">−3</button>' +
+            '<button type="button" class="chip amt" data-amt aria-label="Enter a custom amount">Amount</button>' +
+            '<button type="button" class="chip" data-d="3" aria-label="Gain 3 life">+3</button>' +
+            '<button type="button" class="chip" data-d="5" aria-label="Gain 5 life">+5</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>';
+  }
+  function build() {
+    $('#app').innerHTML =
+      panelHTML(0) +
+      '<div class="strip">' +
+        '<button type="button" class="tool" id="undoBtn" aria-label="Undo last change">' + ICON.undo + 'Undo</button>' +
+        '<button type="button" class="endturn" id="endBtn"><small id="turnInfo"></small><b>End turn</b></button>' +
+        '<button type="button" class="tool" id="diceBtn" aria-label="Roll a die or draw random numbers">' + ICON.dice + 'Dice</button>' +
+        '<button type="button" class="tool" id="logBtn" aria-label="Open life log">' + ICON.list + 'Log</button>' +
+        '<button type="button" class="tool" id="newBtn" aria-label="New game and settings">' + ICON.reset + 'New game</button>' +
+      '</div>' +
+      panelHTML(1);
+
+    [0, 1].forEach(function (p) {
+      var input = $('#name' + p);
+      input.value = S.names[p] || '';
+      input.placeholder = 'Player ' + (p + 1);
+      input.addEventListener('input', function () {
+        S.names[p] = input.value; save(); renderStrip();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.zone'), function (z) {
+      bindHold(z, function () {
+        change(+z.closest('.panel').dataset.p, +z.dataset.step);
+      });
+    });
+    $('#app').addEventListener('click', function (e) {
+      var chip = e.target.closest('.chip');
+      if (!chip) return;
+      var p = +chip.closest('.panel').dataset.p;
+      if (chip.hasAttribute('data-amt')) openSheet('amount', p);
+      else change(p, +chip.dataset.d);
+    });
+    $('#undoBtn').addEventListener('click', undo);
+    $('#endBtn').addEventListener('click', endTurn);
+    $('#diceBtn').addEventListener('click', function () { openSheet('dice'); });
+    $('#logBtn').addEventListener('click', function () { openSheet('history'); });
+    $('#newBtn').addEventListener('click', function () { openSheet('new'); });
+  }
+
+  // Tap once, hold to repeat. Keyboard and screen reader clicks (detail 0) act once.
+  function bindHold(el, fn) {
+    var wait = null, rep = null;
+    function stop() { clearTimeout(wait); clearInterval(rep); wait = rep = null; }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      stop();
+      fn();
+      wait = setTimeout(function () { rep = setInterval(fn, 110); }, 450);
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { el.addEventListener(ev, stop); });
+    el.addEventListener('click', function (e) { if (e.detail === 0) fn(); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  /* ---------- Render ---------- */
+  function renderPanels() {
+    [0, 1].forEach(function (p) {
+      var panel = $('.panel.p' + p);
+      var life = S.life[p];
+      var lifeEl = $('#life' + p);
+      lifeEl.textContent = life;
+      lifeEl.classList.toggle('d3', life >= 100);
+      panel.classList.toggle('active', S.active === p);
+      panel.classList.toggle('out', life === 0);
+      $('.tn', panel).textContent = 'Turn ' + S.turn;
+      $('#stat' + p).textContent = life === 0 ? 'Defeated' : (S.life[1 - p] === 0 ? 'Winner' : '');
+    });
+    renderBubbles();
+  }
+  function renderBubbles() {
+    var last = S.log[S.log.length - 1];
+    var live = last && last.type === 'life' && Date.now() - last.u < WINDOW;
+    [0, 1].forEach(function (p) {
+      var b = $('#bub' + p);
+      var show = live && last.p === p;
+      b.textContent = show ? fmt(last.delta) : b.textContent;
+      b.classList.toggle('on', !!show);
+    });
+  }
+  function renderStrip() {
+    $('#turnInfo').textContent = 'Turn ' + S.turn + ' · ' + pname(S.active);
+    $('#undoBtn').disabled = S.log.length <= 1;
+  }
+  function renderAll() {
+    $('#app').classList.toggle('flip', !!S.flip);
+    renderPanels();
+    renderStrip();
+  }
+
+  /* ---------- Sheets ---------- */
+  function openSheet(kind, arg) {
+    lastFocus = document.activeElement;
+    sheetKind = kind;
+    var title = $('#sheetTitle'), body = $('#sheetBody');
+    if (kind === 'history') { title.textContent = 'Life log'; body.innerHTML = historyHTML(); }
+    else if (kind === 'new') {
+      ng = { start: S.start, first: 'random' };
+      title.textContent = 'New game'; body.innerHTML = newHTML(); syncNG();
+    } else if (kind === 'dice') {
+      title.textContent = 'Dice and numbers'; body.innerHTML = diceHTML();
+    } else if (kind === 'amount') {
+      amtPlayer = arg;
+      title.textContent = 'Change life'; body.innerHTML = amountHTML(arg);
+    }
+    body.scrollTop = 0;
+    $('#scrim').hidden = false;
+    $('#sheet').hidden = false;
+    if (kind === 'history') drawChart($('#chart'));
+    requestAnimationFrame(function () {
+      $('#scrim').classList.add('open');
+      $('#sheet').classList.add('open');
+    });
+    var focusEl = kind === 'amount' ? $('#amtInput') : $('#sheetClose');
+    if (focusEl) focusEl.focus({ preventScroll: true });
+  }
+  function closeSheet() {
+    if (!sheetKind) return;
+    sheetKind = null;
+    $('#scrim').classList.remove('open');
+    $('#sheet').classList.remove('open');
+    setTimeout(function () {
+      if (sheetKind) return;
+      $('#scrim').hidden = true;
+      $('#sheet').hidden = true;
+    }, 230);
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
+  }
+
+  /* New game */
+  function newHTML() {
+    var presets = [20, 30, 40].map(function (n) {
+      return '<button type="button" class="opt" data-act="preset" data-v="' + n + '" aria-pressed="false">' + n + '</button>';
+    }).join('');
+    return '' +
+      '<div>' +
+        '<p class="lbl">Starting life</p>' +
+        '<div class="seg">' + presets +
+          '<input class="num narrow" id="customStart" type="number" inputmode="numeric" min="1" max="999" placeholder="Custom" aria-label="Custom starting life">' +
+        '</div>' +
+        '<p class="hint">Young heroes start at 20 life and adult heroes at 40.</p>' +
+      '</div>' +
+      '<div>' +
+        '<p class="lbl">Who goes first</p>' +
+        '<div class="seg">' +
+          '<button type="button" class="opt" data-act="first" data-v="random" aria-pressed="true">Random</button>' +
+          '<button type="button" class="opt" data-act="first" data-v="0" aria-pressed="false">' + esc(pname(0)) + '</button>' +
+          '<button type="button" class="opt" data-act="first" data-v="1" aria-pressed="false">' + esc(pname(1)) + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div>' +
+        '<p class="lbl">Layout</p>' +
+        '<label class="switch"><span><b>Face to face</b><span>Turns the top player upside down so you can play across a table.</span></span>' +
+          '<input type="checkbox" role="switch" id="flipToggle"' + (S.flip ? ' checked' : '') + '></label>' +
+      '</div>' +
+      '<div>' +
+        '<button type="button" class="btn-main" data-act="start" style="width:100%">Start new game</button>' +
+        '<p class="hint">Starting a new game clears the current life log.</p>' +
+      '</div>';
+  }
+  function syncNG() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="preset"]'), function (b) {
+      b.setAttribute('aria-pressed', String(+b.dataset.v === ng.start));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="first"]'), function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.v === ng.first));
+    });
+    var c = $('#customStart');
+    if (c && [20, 30, 40].indexOf(ng.start) < 0 && document.activeElement !== c) c.value = ng.start;
+  }
+
+  /* Dice and random numbers */
+  var RNG_KEY = 'fab-life-counter-rng-v1';
+  var rng = { min: 1, max: 8, count: 1, unique: true };
+  var rolls = [], rolling = false;
+  var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+  function loadRng() {
+    try {
+      var r = JSON.parse(localStorage.getItem(RNG_KEY));
+      if (r && isFinite(r.min) && isFinite(r.max) && isFinite(r.count)) {
+        rng = { min: +r.min, max: +r.max, count: +r.count, unique: r.unique !== false };
+      }
+    } catch (e) {}
+  }
+  function saveRng() { try { localStorage.setItem(RNG_KEY, JSON.stringify(rng)); } catch (e) {} }
+
+  // Whole number from lo to hi inclusive, without modulo bias.
+  function randInt(lo, hi) {
+    var span = hi - lo + 1;
+    try {
+      var buf = new Uint32Array(1), limit = Math.floor(4294967296 / span) * span;
+      do { window.crypto.getRandomValues(buf); } while (buf[0] >= limit);
+      return lo + (buf[0] % span);
+    } catch (e) {
+      return lo + Math.floor(Math.random() * span);
+    }
+  }
+  function draw(min, max, count, unique) {
+    var out = [], span = max - min + 1, i;
+    if (!unique) { for (i = 0; i < count; i++) out.push(randInt(min, max)); return out; }
+    if (count * 2 > span) {
+      var pool = [];
+      for (var v = min; v <= max; v++) pool.push(v);
+      for (i = 0; i < count; i++) {
+        var j = i + randInt(0, pool.length - 1 - i), t = pool[i];
+        pool[i] = pool[j]; pool[j] = t; out.push(pool[i]);
+      }
+      return out;
+    }
+    var seen = {};
+    while (out.length < count) {
+      var x = randInt(min, max);
+      if (!seen[x]) { seen[x] = 1; out.push(x); }
+    }
+    return out;
+  }
+  function dieSVG(n) {
+    var s = '<svg class="die" id="die" viewBox="0 0 100 100" role="img" aria-label="Die showing ' + n + '"><rect x="5" y="5" width="90" height="90" rx="18"/>';
+    PIPS[n].forEach(function (i) {
+      s += '<circle cx="' + (27 + (i % 3) * 23) + '" cy="' + (27 + Math.floor(i / 3) * 23) + '" r="8"/>';
+    });
+    return s + '</svg>';
+  }
+  function rollsHTML() {
+    return rolls.map(function (n) { return '<span>' + n + '</span>'; }).join('');
+  }
+  function diceHTML() {
+    var last = rolls.length ? rolls[0] : 6;
+    return '' +
+      '<div class="dicebox">' +
+        '<p class="lbl" style="margin:0">Roll a d6</p>' +
+        dieSVG(last) +
+        '<p class="roll-text" id="rollText" role="status">' + (rolls.length ? 'You rolled ' + rolls[0] : 'Tap Roll d6 to throw the die') + '</p>' +
+        '<button type="button" class="btn-main" data-act="roll6" style="width:100%">Roll d6</button>' +
+        '<div class="rolls" id="rolls" aria-label="Recent rolls, newest first">' + rollsHTML() + '</div>' +
+      '</div>' +
+      '<div class="sec">' +
+        '<p class="lbl">Random numbers</p>' +
+        '<div class="fields">' +
+          '<div class="field"><label for="rngMin">From</label><input class="num" id="rngMin" type="number" inputmode="numeric" value="' + rng.min + '"></div>' +
+          '<div class="field"><label for="rngMax">To</label><input class="num" id="rngMax" type="number" inputmode="numeric" value="' + rng.max + '"></div>' +
+          '<div class="field"><label for="rngCount">How many</label><input class="num" id="rngCount" type="number" inputmode="numeric" min="1" max="20" value="' + rng.count + '"></div>' +
+        '</div>' +
+        '<label class="switch" style="margin-top:14px"><span><b>No repeats</b><span>Each number can come up only once.</span></span>' +
+          '<input type="checkbox" role="switch" id="rngUnique"' + (rng.unique ? ' checked' : '') + '></label>' +
+        '<p class="err" id="rngErr" role="alert"></p>' +
+        '<button type="button" class="btn-main" data-act="gen" style="width:100%">Generate</button>' +
+        '<div class="results" id="results" role="status"></div>' +
+      '</div>';
+  }
+  function roll6() {
+    if (rolling) return;
+    rolling = true;
+    var btn = $('[data-act="roll6"]');
+    if (btn) btn.disabled = true;
+    var final = randInt(1, 6);
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var frames = reduce ? 0 : 8, i = 0;
+    function face(n) { var d = $('#die'); if (d) d.outerHTML = dieSVG(n); }
+    (function tick() {
+      if (i < frames) { face(randInt(1, 6)); i += 1; setTimeout(tick, 70); return; }
+      face(final);
+      rolls.unshift(final); rolls = rolls.slice(0, 10);
+      var t = $('#rollText'), r = $('#rolls');
+      if (t) t.textContent = 'You rolled ' + final;
+      if (r) r.innerHTML = rollsHTML();
+      if (btn) btn.disabled = false;
+      rolling = false;
+    })();
+  }
+  function generate() {
+    var err = $('#rngErr'), out = $('#results');
+    var lo = parseInt($('#rngMin').value, 10), hi = parseInt($('#rngMax').value, 10), n = parseInt($('#rngCount').value, 10);
+    var unique = $('#rngUnique').checked;
+    var msg = '';
+    if (isNaN(lo) || isNaN(hi) || isNaN(n)) msg = 'Enter whole numbers in all three boxes.';
+    else if (Math.abs(lo) > 999999 || Math.abs(hi) > 999999) msg = 'Keep From and To between −999999 and 999999.';
+    else if (lo > hi) msg = 'From must be the same as or lower than To.';
+    else if (n < 1 || n > 20) msg = 'How many must be between 1 and 20.';
+    else if (unique && n > hi - lo + 1) msg = 'The range ' + lo + ' to ' + hi + ' holds only ' + (hi - lo + 1) + ' different number' + (hi === lo ? '' : 's') + '. Lower How many or turn off No repeats.';
+    err.textContent = msg;
+    if (msg) { out.innerHTML = ''; return; }
+    rng = { min: lo, max: hi, count: n, unique: unique };
+    saveRng();
+    var nums = draw(lo, hi, n, unique);
+    out.innerHTML = '<p class="hint">' + n + ' number' + (n === 1 ? '' : 's') + ' from ' + lo + ' to ' + hi + (unique && n > 1 ? ', no repeats' : '') + '</p>' +
+      nums.map(function (x) { return '<span class="n">' + x + '</span>'; }).join('');
+  }
+
+  /* Custom amount */
+  function amountHTML(p) {
+    return '' +
+      '<div>' +
+        '<p class="lbl">' + esc(pname(p)) + ' is at ' + S.life[p] + ' life</p>' +
+        '<input class="num" id="amtInput" type="number" inputmode="numeric" min="0" max="999" placeholder="Amount, for example 7" aria-label="Amount">' +
+        '<p class="err" id="amtErr" role="alert"></p>' +
+      '</div>' +
+      '<div class="seg">' +
+        '<button type="button" class="opt" data-act="apply" data-mode="lose">Lose life</button>' +
+        '<button type="button" class="opt" data-act="apply" data-mode="gain">Gain life</button>' +
+      '</div>' +
+      '<button type="button" class="btn-alt" data-act="apply" data-mode="set">Set life total to this amount</button>';
+  }
+
+  /* History */
+  function series() {
+    var cur = [S.start, S.start];
+    var pts = [{ l: cur, e: null }];
+    var turns = [], count = 0;
+    S.log.forEach(function (e) {
+      if (e.type === 'life') {
+        cur = cur.slice(); cur[e.p] = e.to;
+        pts.push({ l: cur, e: e });
+        count += 1;
+      } else if (e.type === 'turn') {
+        turns.push({ x: count, turn: e.turn });
+      }
+    });
+    return { pts: pts, turns: turns };
+  }
+  function statsFor(p) {
+    var took = 0, gain = 0, big = 0;
+    S.log.forEach(function (e) {
+      if (e.type !== 'life' || e.p !== p) return;
+      if (e.delta < 0) { took += -e.delta; big = Math.max(big, -e.delta); } else gain += e.delta;
+    });
+    return { took: took, gain: gain, big: big };
+  }
+  function groups() {
+    var gs = [], g = null;
+    S.log.forEach(function (e) {
+      if (e.type === 'start') { g = { turn: 1, active: e.first, items: [e] }; gs.push(g); }
+      else if (e.type === 'turn') { g = { turn: e.turn, active: e.active, items: [] }; gs.push(g); }
+      else if (g) g.items.push(e);
+    });
+    return gs;
+  }
+  function historyHTML() {
+    var stat = [0, 1].map(function (p) {
+      var s = statsFor(p);
+      return '<div class="stat p' + p + '"><h3>' + esc(pname(p)) + '</h3><dl>' +
+        '<dt>Damage taken</dt><dd>' + s.took + '</dd>' +
+        '<dt>Life gained</dt><dd>' + s.gain + '</dd>' +
+        '<dt>Largest hit</dt><dd>' + s.big + '</dd></dl></div>';
+    }).join('');
+    return '' +
+      '<div class="stats">' + stat + '</div>' +
+      '<div>' +
+        '<p class="lbl">Life over the game</p>' +
+        '<div class="legend">' +
+          '<span class="p0"><i class="dot"></i>' + esc(pname(0)) + '</span>' +
+          '<span class="p1"><i class="dot"></i>' + esc(pname(1)) + '</span>' +
+        '</div>' +
+        '<div class="chart" id="chart"></div>' +
+        '<p class="note" style="margin-top:6px">Each step is one life change. Dashed lines mark the start of a turn.</p>' +
+      '</div>' +
+      '<div>' +
+        '<p class="lbl">Show</p>' +
+        '<div class="seg">' +
+          '<button type="button" class="opt" data-act="filter" data-v="-1" aria-pressed="' + (logFilter === -1) + '">All</button>' +
+          '<button type="button" class="opt" data-act="filter" data-v="0" aria-pressed="' + (logFilter === 0) + '">' + esc(pname(0)) + '</button>' +
+          '<button type="button" class="opt" data-act="filter" data-v="1" aria-pressed="' + (logFilter === 1) + '">' + esc(pname(1)) + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="logList">' + logListHTML() + '</div>' +
+      '<div>' +
+        '<button type="button" class="btn-alt" data-act="copy" style="width:100%">Copy log as text</button>' +
+        '<div id="copyOut"></div>' +
+      '</div>';
+  }
+  function entryHTML(e) {
+    if (e.type === 'start') {
+      var who = e.rnd ? pname(e.first) + ' won the coin flip' : pname(e.first) + ' goes first';
+      return '<li class="entry event">Game start at ' + e.start + ' life. ' + esc(who) + '.</li>';
+    }
+    return '<li class="entry p' + e.p + '"><i class="dot"></i>' +
+      '<div class="who"><b>' + esc(pname(e.p)) + '</b><span>' + timeStr(e.t) + (e.set ? ' · set to ' + e.to : '') + '</span></div>' +
+      '<div class="amt"><b>' + fmt(e.delta) + '</b><span>' + e.from + ' → ' + e.to + '</span></div></li>';
+  }
+  function logListHTML() {
+    var gs = groups().reverse();
+    if (S.log.length <= 1 && gs.length === 1 && gs[0].items.length <= 1) {
+      return '<p class="note">No life changes yet. Tap the left or right side of a player to start.</p>' + '<ul class="list">' + entryHTML(S.log[0]) + '</ul>';
+    }
+    return gs.map(function (g) {
+      var items = g.items.slice().reverse().filter(function (e) {
+        return e.type === 'start' || logFilter === -1 || e.p === logFilter;
+      });
+      var body = items.length ? items.map(entryHTML).join('') : '<li class="entry event">No life changes</li>';
+      return '<h3 class="turnhead p' + g.active + '"><i class="dot"></i>Turn ' + g.turn + ' · ' + esc(pname(g.active)) + '</h3><ul class="list">' + body + '</ul>';
+    }).join('');
+  }
+  function logText() {
+    var out = ['Flesh and Blood life log'];
+    groups().forEach(function (g) {
+      g.items.forEach(function (e) {
+        if (e.type === 'start') out.push('Game start at ' + e.start + ' life. ' + pname(e.first) + (e.rnd ? ' won the coin flip.' : ' goes first.'));
+      });
+      out.push('Turn ' + g.turn + ' (' + pname(g.active) + ')');
+      var any = false;
+      g.items.forEach(function (e) {
+        if (e.type !== 'life') return;
+        any = true;
+        out.push('  ' + timeStr(e.t) + '  ' + pname(e.p) + '  ' + fmt(e.delta) + '  (' + e.from + ' to ' + e.to + ')' + (e.set ? ' set manually' : ''));
+      });
+      if (!any) out.push('  no life changes');
+    });
+    out.push('Final: ' + pname(0) + ' ' + S.life[0] + ', ' + pname(1) + ' ' + S.life[1]);
+    return out.join('\n');
+  }
+
+  /* Chart */
+  function drawChart(wrap) {
+    if (!wrap) return;
+    var sr = series(), pts = sr.pts, n = pts.length - 1;
+    if (n < 1) { wrap.innerHTML = '<p class="note">The chart appears after the first life change.</p>'; return; }
+    var W = Math.max(260, Math.round(wrap.clientWidth || 340)), H = 210;
+    var m = { l: 30, r: 36, t: 12, b: 26 };
+    var pw = W - m.l - m.r, ph = H - m.t - m.b;
+    var maxL = S.start;
+    pts.forEach(function (p) { maxL = Math.max(maxL, p.l[0], p.l[1]); });
+    var step = maxL > 60 ? 20 : maxL > 20 ? 10 : 5;
+    var top = Math.ceil(maxL / step) * step;
+    var X = function (i) { return m.l + (i / n) * pw; };
+    var Y = function (v) { return m.t + ph - (v / top) * ph; };
+
+    var svg = '';
+    for (var v = 0; v <= top; v += step) {
+      svg += '<line class="grid" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/>' +
+             '<text class="ax" x="' + (m.l - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    }
+    var byX = {};
+    sr.turns.forEach(function (t) { if (t.x > 0 && t.x < n) byX[t.x] = t.turn; });
+    var lastLabel = -99;
+    Object.keys(byX).map(Number).sort(function (a, b) { return a - b; }).forEach(function (c) {
+      var x = X(c);
+      svg += '<line class="turnl" x1="' + x + '" x2="' + x + '" y1="' + m.t + '" y2="' + (H - m.b) + '"/>';
+      if (x - lastLabel >= 28) {
+        svg += '<text class="ax" x="' + x + '" y="' + (H - 8) + '" text-anchor="middle">T' + byX[c] + '</text>';
+        lastLabel = x;
+      }
+    });
+    function path(p) {
+      var d = 'M' + X(0) + ' ' + Y(pts[0].l[p]);
+      for (var i = 1; i <= n; i++) d += ' H' + X(i) + ' V' + Y(pts[i].l[p]);
+      return d;
+    }
+    svg += '<path class="line" d="' + path(0) + '" stroke="var(--p0)" stroke-width="3.5"/>';
+    svg += '<path class="line" d="' + path(1) + '" stroke="var(--p1)" stroke-width="2"/>';
+
+    var fin = pts[n].l;
+    var ya = Y(fin[0]) + 4, yb = Y(fin[1]) + 4;
+    if (Math.abs(ya - yb) < 14) {
+      var mid = (ya + yb) / 2, up = ya <= yb;
+      ya = up ? mid - 7 : mid + 7; yb = up ? mid + 7 : mid - 7;
+    }
+    svg += '<circle class="mark" cx="' + X(n) + '" cy="' + Y(fin[0]) + '" r="4.5" fill="var(--p0)"/>' +
+           '<circle class="mark" cx="' + X(n) + '" cy="' + Y(fin[1]) + '" r="4.5" fill="var(--p1)"/>' +
+           '<text class="val" x="' + (X(n) + 10) + '" y="' + ya + '">' + fin[0] + '</text>' +
+           '<text class="val" x="' + (X(n) + 10) + '" y="' + yb + '">' + fin[1] + '</text>';
+    svg += '<g id="xh" style="display:none"><line class="xl" y1="' + m.t + '" y2="' + (H - m.b) + '"/>' +
+           '<circle class="mark" id="xc0" r="4.5" fill="var(--p0)"/><circle class="mark" id="xc1" r="4.5" fill="var(--p1)"/></g>';
+    svg += '<rect id="hit" x="' + (m.l - 10) + '" y="0" width="' + (pw + 20) + '" height="' + H + '" fill="transparent" stroke="none"/>';
+
+    var label = 'Life totals over ' + n + ' changes. ' + pname(0) + ' ends at ' + fin[0] + ', ' + pname(1) + ' at ' + fin[1] + '.';
+    wrap.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(label) + '">' + svg + '</svg><div class="tip" id="tip"></div>';
+
+    var hit = $('#hit', wrap), xh = $('#xh', wrap), tip = $('#tip', wrap), svgEl = $('svg', wrap);
+    function show(e) {
+      var r = svgEl.getBoundingClientRect();
+      var x = (e.clientX - r.left) * (W / r.width);
+      var i = Math.max(0, Math.min(n, Math.round((x - m.l) / pw * n)));
+      var pt = pts[i], px = X(i);
+      var line = $('.xl', xh);
+      line.setAttribute('x1', px); line.setAttribute('x2', px);
+      $('#xc0', xh).setAttribute('cx', px); $('#xc0', xh).setAttribute('cy', Y(pt.l[0]));
+      $('#xc1', xh).setAttribute('cx', px); $('#xc1', xh).setAttribute('cy', Y(pt.l[1]));
+      xh.style.display = '';
+      var head = i === 0 ? 'Start' : 'Change ' + i + ' · Turn ' + pt.e.turn;
+      var what = i === 0 ? '' : esc(pname(pt.e.p)) + ' ' + fmt(pt.e.delta) + '<br>';
+      tip.innerHTML = '<small>' + head + '</small>' + what +
+        '<span class="p0"><i class="d"></i>' + esc(pname(0)) + ' ' + pt.l[0] + '</span><br>' +
+        '<span class="p1"><i class="d"></i>' + esc(pname(1)) + ' ' + pt.l[1] + '</span>';
+      tip.style.display = 'block';
+      var tw = tip.offsetWidth, left = px * (r.width / W) + 12;
+      if (left + tw > r.width - 4) left = px * (r.width / W) - tw - 12;
+      tip.style.left = Math.max(4, left) + 'px';
+    }
+    hit.addEventListener('pointerdown', show);
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerleave', function (e) {
+      if (e.pointerType === 'mouse') { xh.style.display = 'none'; tip.style.display = 'none'; }
+    });
+  }
+
+  /* ---------- Sheet events ---------- */
+  function sheetClick(e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.dataset.act;
+    if (act === 'filter') {
+      logFilter = +b.dataset.v;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-act="filter"]'), function (x) {
+        x.setAttribute('aria-pressed', String(+x.dataset.v === logFilter));
+      });
+      $('#logList').innerHTML = logListHTML();
+    } else if (act === 'copy') {
+      var text = logText();
+      var out = $('#copyOut');
+      var fallback = function () {
+        out.innerHTML = '<p class="hint">Copying is not available here. Select the text below and copy it.</p><textarea class="copybox" readonly></textarea>';
+        var ta = $('textarea', out); ta.value = text; ta.focus(); ta.select();
+      };
+      try {
+        navigator.clipboard.writeText(text).then(function () {
+          out.innerHTML = '<p class="hint">Copied to your clipboard.</p>';
+        }, fallback);
+      } catch (err) { fallback(); }
+    } else if (act === 'roll6') {
+      roll6();
+    } else if (act === 'gen') {
+      generate();
+    } else if (act === 'preset') {
+      ng.start = +b.dataset.v;
+      var c = $('#customStart'); if (c) c.value = '';
+      syncNG();
+    } else if (act === 'first') {
+      ng.first = b.dataset.v; syncNG();
+    } else if (act === 'start') {
+      var first = ng.first === 'random' ? (Math.random() < 0.5 ? 0 : 1) : +ng.first;
+      S = fresh(ng.start, first, ng.first === 'random', S.names, S.flip);
+      save(); closeSheet(); renderAll();
+    } else if (act === 'apply') {
+      var input = $('#amtInput'), err = $('#amtErr');
+      var v = parseInt(input.value, 10), mode = b.dataset.mode;
+      if (isNaN(v) || v < 0 || v > MAX_LIFE || (mode !== 'set' && v === 0)) {
+        err.textContent = mode === 'set' ? 'Enter a life total from 0 to 999.' : 'Enter an amount from 1 to 999.';
+        input.focus();
+        return;
+      }
+      closeSheet();
+      if (mode === 'lose') change(amtPlayer, -v, { merge: false });
+      else if (mode === 'gain') change(amtPlayer, v, { merge: false });
+      else change(amtPlayer, v - S.life[amtPlayer], { merge: false, set: true });
+    }
+  }
+  function sheetInput(e) {
+    if (e.target.id === 'customStart') {
+      var v = parseInt(e.target.value, 10);
+      if (!isNaN(v) && v >= 1 && v <= MAX_LIFE) { ng.start = v; syncNG(); }
+    } else if (e.target.id === 'flipToggle') {
+      S.flip = e.target.checked; save(); renderAll();
+    }
+  }
+
+  /* ---------- Boot ---------- */
+  function keepAwake() {
+    try {
+      if (!navigator.wakeLock || wake) return;
+      navigator.wakeLock.request('screen').then(function (l) {
+        wake = l; l.addEventListener('release', function () { wake = null; });
+      }, function () {});
+    } catch (e) {}
+  }
+  function start(data) {
+    var s = data && data.log ? data : null;
+    if (!s) { try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; } }
+    S = valid(s) ? s : fresh(40, 0, false);
+    loadRng();
+    build();
+    renderAll();
+    $('#sheetBody').addEventListener('click', sheetClick);
+    $('#sheetBody').addEventListener('input', sheetInput);
+    $('#sheetBody').addEventListener('change', sheetInput);
+    $('#sheetBody').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id && e.target.id.indexOf('rng') === 0 && e.target.type === 'number') generate();
+    });
+    $('#sheetClose').addEventListener('click', closeSheet);
+    $('#scrim').addEventListener('click', closeSheet);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
+    window.addEventListener('resize', function () { if (sheetKind === 'history') drawChart($('#chart')); });
+    document.addEventListener('pointerdown', keepAwake);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) keepAwake(); });
+    var hot = window.claude && window.claude.hot;
+    if (hot && typeof hot.snapshot === 'function') hot.snapshot(function () { return S; });
+  }
+  var hot = window.claude && window.claude.hot;
+  if (hot && typeof hot.ready === 'function') hot.ready(start);
+  else start((hot && hot.data) || {});
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
